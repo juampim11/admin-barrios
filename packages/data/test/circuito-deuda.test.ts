@@ -267,6 +267,30 @@ describe("el interés por pago fuera de término", () => {
     expect(rows).toEqual([{ calculado: "15.00", tolerancia: true }]);
   });
 
+  it("[S9] la tolerancia es por boleta: en marzo se deben dos boletas (enero y febrero), cada una bajo la tolerancia y la suma por encima, sin interés", async () => {
+    // Tolerancia $ 1.500; cada mes debe $ 1.000 (menor), los dos juntos $ 2.000 (mayor).
+    await parametros({ orden: "intereses_primero_capital_antiguo", tolerancia: "1500.00" });
+    await emitirMes("2025-01", "2025-01-10", "2025-01-01");
+    await emitirMes("2025-02", "2025-02-10", "2025-02-01");
+    const marzo = await emitirMes("2025-03", "2025-03-10", "2025-03-01");
+    const l = await liquidacionDe(marzo, uf1);
+    expect(l.saldo).toBe("2000.00");
+    expect(Number(l.interes ?? "0")).toBe(0);
+    // Lo que separa «por boleta» de «por unidad»: con $ 1.500 el interés de $ 2.000 también quedaría bajo la
+    // tolerancia, así que el $ 0,00 solo no prueba nada. Por boleta, cada tramo se corta por SALDO (base
+    // ≤ tolerancia) y se registra con interés calculado 0,00; por unidad habría tramos con interés > 0.
+    const { rows: tramos } = await admin.query<{ calculado: string; tolerancia: boolean }>(
+      "select interes_calculado::text as calculado, no_cobrado_por_tolerancia as tolerancia from interes_devengado where unidad_funcional_id = $1",
+      [uf1],
+    );
+    expect(tramos.length).toBeGreaterThan(0);
+    for (const t of tramos) expect(t).toEqual({ calculado: "0.00", tolerancia: true });
+    // Control: con tolerancia 0 los mismos meses sí devengan (el test no pasa por no haber mora).
+    await parametros({ orden: "intereses_primero_capital_antiguo", tolerancia: "0.00" });
+    const abril = await emitirMes("2025-04", "2025-04-10", "2025-04-01");
+    expect(Number((await liquidacionDe(abril, uf1)).interes)).toBeGreaterThan(0);
+  });
+
   it("con «No se cobra», nada: ni interés ni registro", async () => {
     await parametros({ orden: "intereses_primero_capital_antiguo", cobra: false });
     await emitirMes("2025-01", "2025-01-10", "2025-01-01");

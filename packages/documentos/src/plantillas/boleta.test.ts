@@ -313,13 +313,13 @@ describe("la cuota del plan de pagos", () => {
     expect(h).toContain("114.285,69");
     expect(h).toContain(v.planDePagos!.aPagarConLaCuota!.texto);
     expect(h).toContain("Incluye la cuota del plan de pagos");
-    expect(h).not.toContain("Se paga al estudio");
+    expect(h).not.toContain("se paga aparte, al estudio");
   });
 
   it("cobra el estudio: se informa con el nombre y el contacto, y no suma al total", () => {
     const v = conCuota("estudio");
     const h = cuerpoBoleta(v);
-    expect(h).toContain("Se paga al estudio");
+    expect(h).toContain("La cuota del plan se paga aparte, al estudio");
     expect(h).toContain("Esta cuota se paga a Estudio Jurídico Ejemplo, (0351) 555-0142. No está incluida en el total.");
     expect(h).toContain("Plan de pagos · cuota 3 de 12: $ 114.285,69, vence el 10/10/2026.");
     // El bloque grande y el total a pagar son los de siempre.
@@ -378,12 +378,12 @@ describe("el saldo a favor (F6, BL-056)", () => {
     expect(v.bloquePago.importes.alVencimiento.monto).toBe(v.saldoAFavor!.totalAPagar.monto);
     expect(h.split(v.saldoAFavor!.totalAPagar.texto).length - 1).toBeGreaterThanOrEqual(2);
     expect(h).not.toContain(v.planDePagos!.aPagarConLaCuota!.texto);
-    expect(h).not.toContain("Saldo a favor para el mes siguiente");
+    expect(h).not.toContain("Saldo a favor para el período siguiente");
   });
 
-  it("si sobra crédito, dice cuánto queda para el mes siguiente", () => {
+  it("si sobra crédito, dice cuánto queda para el período siguiente", () => {
     const h = cuerpoBoleta(conSaldo("boleta_siguiente", "50000.00", "12345.67"));
-    expect(h).toContain("Saldo a favor para el mes siguiente: $ 12.345,67");
+    expect(h).toContain("Saldo a favor para el período siguiente: $ 12.345,67");
   });
 
   it("con «No se aplica solo», informa lo que tiene a favor y no lo resta", () => {
@@ -406,7 +406,7 @@ describe("el saldo a favor (F6, BL-056)", () => {
     const h = cuerpoBoleta(v);
     expect(h).toContain("Este mes no tenés nada para pagar: tu saldo a favor cubrió la boleta.");
     // La línea de lo que queda va una sola vez, en el lugar de «Cómo pagar».
-    expect(h.split("Saldo a favor para el mes siguiente: $ 5.000,00").length - 1).toBe(1);
+    expect(h.split("Saldo a favor para el período siguiente: $ 5.000,00").length - 1).toBe(1);
     expect(h).not.toContain('aria-label="Cómo pagar"');
     expect(h).not.toContain('<div class="qr">');
     expect(h).not.toContain('<div class="canales">');
@@ -415,6 +415,41 @@ describe("el saldo a favor (F6, BL-056)", () => {
     for (const i of v.bloquePago.instrumentos) {
       if (i.tipo === "texto") expect(h).not.toContain(escapar(i.valor));
     }
+  });
+
+  it("[S9] en $ 0 y sin sobrante no se imprime «Saldo a favor para el período siguiente: $ 0,00»", () => {
+    const base = vistaBoletaDeMuestra();
+    const v = conSaldo("boleta_siguiente", sumarMontos(base.totales.aPagar.monto, "100000.00"), "0.00");
+    expect(v.saldoAFavor!.totalAPagar.monto).toBe("0.00");
+    const h = cuerpoBoleta(v);
+    expect(h).toContain("Este mes no tenés nada para pagar: tu saldo a favor cubrió la boleta.");
+    expect(h).not.toContain("Saldo a favor para el");
+    expect(h).not.toContain("siguiente: $ 0,00");
+  });
+
+  it("[S9] en $ 0 con un plan que cobra el estudio: se lee «período siguiente» y la cuota se sigue mostrando, aparte y sin sumar", () => {
+    const base = vistaBoletaDeMuestra();
+    const aplicado = base.totales.aPagar.monto;
+    const v = parsearVistaBoleta({
+      ...base,
+      bloquePago: { ...base.bloquePago, importes: { alVencimiento: cifra("0.00"), alTope: base.bloquePago.importes.alTope === null ? null : cifra("0.00") } },
+      planDePagos: {
+        cobra: "estudio",
+        cuotas: [cuota],
+        total: cifra("100000.00"),
+        aPagarConLaCuota: null,
+        estudio: { nombre: "Estudio Jurídico Ejemplo", contacto: "(0351) 555-0142" },
+      },
+      saldoAFavor: { modo: "boleta_siguiente", aplicado: cifra(aplicado), aplicadoADeudaAnterior: cifra("0.00"), totalAPagar: cifra("0.00"), queda: cifra("5000.00"), deudaAnteriorQueda: cifra("0.00") },
+    });
+    const h = cuerpoBoleta(v);
+    expect(h).toContain("Saldo a favor para el período siguiente: $ 5.000,00");
+    expect(h).not.toContain("mes siguiente");
+    expect(h).toContain("La cuota del plan se paga aparte, al estudio");
+    expect(h).toContain("Plan de pagos · cuota 2 de 2: $ 100.000,00, vence el 10/06/2026.");
+    expect(h).toContain("No está incluida en el total.");
+    expect(h).not.toContain("Incluye la cuota del plan de pagos");
+    expect(h).not.toContain('aria-label="Cómo pagar"');
   });
 
   /** S3: la misma boleta, con fecha de corte y una leyenda del medio de cobro, que sin ellas no probaría nada. */
@@ -446,7 +481,7 @@ describe("el saldo a favor (F6, BL-056)", () => {
     expect(h).toContain(">Vencimiento del período<");
     // Lo que sí se queda.
     expect(h).toContain("Este mes no tenés nada para pagar: tu saldo a favor cubrió la boleta.");
-    expect(h).toContain("Saldo a favor para el mes siguiente: $ 5.000,00");
+    expect(h).toContain("Saldo a favor para el período siguiente: $ 5.000,00");
     // Las leyendas del documento siguen en el pie.
     expect(h).toContain(escapar(v.leyendas[0]!));
   });
@@ -479,7 +514,7 @@ describe("el saldo a favor (F6, BL-056)", () => {
     expect(h).toContain('aria-label="Cómo pagar"');
     expect(h).toContain('<div class="canales">');
     expect(h).not.toContain("Este mes no tenés nada para pagar");
-    expect(h.split("Saldo a favor para el mes siguiente: $ 12.345,67").length - 1).toBe(1);
+    expect(h.split("Saldo a favor para el período siguiente: $ 12.345,67").length - 1).toBe(1);
     // La muestra usa el medio genérico de demostración: trae QR y código de barras.
     expect(h).toContain('<div class="qr">');
     expect(h).toContain('class="simbolos"');

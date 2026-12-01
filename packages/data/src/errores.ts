@@ -46,6 +46,7 @@ type ErrorPostgres = {
   readonly code?: string;
   readonly constraint?: string;
   readonly table?: string;
+  readonly column?: string;
   readonly message?: string;
   readonly detail?: string;
 };
@@ -1774,8 +1775,10 @@ function coincide(regla: Regla, e: ErrorPostgres): readonly string[] | null {
  * Deja el error original en el log del servidor, indexado por el mismo identificador que ve la
  * persona en pantalla.
  *
- * Es la contraparte de no mostrar nada: si el detalle no se registra acá, no existe en ningún lado y
- * la traducción pasa de "no filtra" a "esconde". Se escribe con `console.error` a propósito —es lo
+ * Es la contraparte de no mostrar nada: el error original queda acá, **salvo el `detail` de Postgres**, que
+ * se omite a propósito porque trae valores de filas (datos personales). Se registran el código, la constraint,
+ * la tabla y la columna: qué regla falló y en qué campo. Límite: el `mensaje` de algunos errores trae el valor
+ * ofensor (22P02 `invalid input syntax…: "valor"`, 22001, los `raise exception` propios); no se recorta. Se escribe con `console.error` a propósito —es lo
  * que el runtime de Next y el worker recogen sin configuración— y **nunca** en una tabla que después
  * lea una pantalla (misma trampa que la columna `error` de `trabajo`, ADR-0002 §4.2).
  */
@@ -1787,9 +1790,11 @@ function registrarParaElLog(correlacion: string, e: unknown, pg: ErrorPostgres |
       sqlstate: pg?.code ?? null,
       constraint: pg?.constraint ?? null,
       tabla: pg?.table ?? null,
+      // Qué campo falló (sin su valor).
+      columna: pg?.column ?? null,
       // Sin datos de conexión: un error de red o de autenticación trae host, puerto, usuario o base (S5b).
       mensaje: pg?.message ? limpiarParaLog(pg.message) : describirErrorParaLog(e),
-      detalle: pg?.detail ?? null,
+      // Sin `detail` de Postgres a propósito (S9): trae el valor de la fila («Key (email)=(x@y)…»).
     }),
   );
 }

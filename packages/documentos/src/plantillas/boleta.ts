@@ -323,7 +323,7 @@ function lineasSaldoAFavor(v: VistaBoleta): string {
             ? [`Su saldo a favor cubrió $ ${s.aplicadoADeudaAnterior.texto} de meses anteriores.`]
             : []),
           // Con la boleta cubierta entera, esta línea va en el lugar de «Cómo pagar» (`comoPagar`).
-          ...(s.queda.monto === "0.00" || cubiertaEntera(v) ? [] : [`Saldo a favor para el mes siguiente: $ ${s.queda.texto}`]),
+          ...(s.queda.monto === "0.00" || cubiertaEntera(v) ? [] : [`Saldo a favor para el período siguiente: $ ${s.queda.texto}`]),
         ];
   return lineas.length === 0 ? "" : `<div class="notas saldo-a-favor">${lineas.map((l) => `<span>${escapar(l)}</span>`).join(" ")}</div>`;
 }
@@ -649,7 +649,7 @@ function cuotaDelEstudio(v: VistaBoleta): string {
   const estudio = plan.estudio;
   const cuotas = plan.cuotas.map((c) => `${c.etiqueta}: $ ${c.importe.texto}, vence el ${c.vencimiento.texto}.`).join(" ");
   const aQuien = `Esta cuota se paga a ${estudio.nombre}${estudio.contacto ? `, ${estudio.contacto}` : ""}. No está incluida en el total.`;
-  return aviso("info", "info", "Se paga al estudio", `${cuotas} ${aQuien}`);
+  return aviso("info", "info", "La cuota del plan se paga aparte, al estudio", `${cuotas} ${aQuien}`);
 }
 
 /** [F6] Con «solo el mes», el saldo a favor cubrió (parte de) la deuda de meses anteriores. */
@@ -858,7 +858,7 @@ function comoPagar(v: VistaBoleta): string {
   /*
    * F6c (decisión del titular del 19/11, a pedido del contador): si el saldo a favor cubrió la boleta
    * entera, no se invita a pagar: ni QR, ni CBU, ni alias, ni código de pago. Va el aviso y, si queda
-   * crédito, lo que queda para el mes siguiente. La zona de exclusión se mantiene: es el mismo lugar.
+   * crédito, lo que queda para el período siguiente. La zona de exclusión se mantiene: es el mismo lugar.
    */
   if (cubiertaEntera(v)) {
     const s = v.saldoAFavor!;
@@ -868,7 +868,7 @@ function comoPagar(v: VistaBoleta): string {
       '<div class="datos">',
       '<h2 class="sec" data-sin-marca>Nada para pagar</h2>',
       `<div class="instrucciones"><div>${escapar("Este mes no tenés nada para pagar: tu saldo a favor cubrió la boleta.")}</div>`,
-      s.queda.monto === "0.00" ? "" : `<div>${escapar(`Saldo a favor para el mes siguiente: $ ${s.queda.texto}`)}</div>`,
+      s.queda.monto === "0.00" ? "" : `<div>${escapar(`Saldo a favor para el período siguiente: $ ${s.queda.texto}`)}</div>`,
       "</div>",
       "</div>",
       "</section>",

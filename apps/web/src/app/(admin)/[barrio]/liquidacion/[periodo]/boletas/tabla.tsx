@@ -277,7 +277,7 @@ export function TablaDeBoletas({
               <p className={ui.secundaria}>
                 {ejemplo.saldoAFavorModo === "manual"
                   ? `Tiene ${pesos(ejemplo.saldoAFavorQueda)} a favor, a aplicar por la administración.`
-                  : `Saldo a favor para el mes siguiente: ${pesos(ejemplo.saldoAFavorQueda)}`}
+                  : `Saldo a favor para el período siguiente: ${pesos(ejemplo.saldoAFavorQueda)}`}
               </p>
             ) : null}
             {ejemplo.bonificacionNoAplicada !== null ? (

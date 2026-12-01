@@ -19,6 +19,7 @@ function errorPg(campos: {
   message?: string;
   detail?: string;
   table?: string;
+  column?: string;
 }): Error {
   return Object.assign(new Error(campos.message ?? "error de base"), campos);
 }
@@ -77,9 +78,29 @@ describe("traducirError", () => {
     const registrado = JSON.parse(String(espia.mock.calls[0]?.[0]));
     expect(registrado.correlacion).toBe(e.correlacion);
     expect(registrado.constraint).toBe("cbu_aritmetica_chk");
-    expect(registrado.detalle).toBe("Failing row contains (…)");
-    // No mostrarlo sin registrarlo no sería "no filtrar": sería esconder.
+    // El `detail` de Postgres trae el valor de la fila: no se registra (decisión 5 del 24/11).
+    expect(registrado).not.toHaveProperty("detalle");
+    expect(JSON.stringify(registrado)).not.toContain("Failing row");
     expect(e.message).not.toContain("Failing row");
+  });
+
+  it("un error de unicidad no deja el valor en conflicto en el log, pero sí la regla y la tabla", () => {
+    const espia = vi.spyOn(console, "error");
+    traducirError(
+      errorPg({
+        code: "23505",
+        constraint: "uq_persona_email",
+        table: "persona",
+        message: 'duplicate key value violates unique constraint "uq_persona_email"',
+        detail: "Key (email)=(x@y) already exists.",
+      }),
+    );
+    const linea = String(espia.mock.calls[0]?.[0]);
+    expect(linea).not.toContain("x@y");
+    expect(JSON.parse(linea)).toMatchObject({ sqlstate: "23505", constraint: "uq_persona_email", tabla: "persona" });
+    // La columna, cuando Postgres la informa (por ejemplo un not-null), sí queda.
+    traducirError(errorPg({ code: "23502", table: "persona", column: "email", message: "null value in column" }));
+    expect(JSON.parse(String(espia.mock.calls[1]?.[0]))).toMatchObject({ columna: "email" });
   });
 
   it("de un `raise exception` sale SOLO lo que la regla eligió mostrar", () => {
